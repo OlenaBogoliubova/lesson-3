@@ -1,0 +1,40 @@
+# ======================
+# Stage 1: Builder
+# ======================
+FROM python:3.9-slim AS builder
+
+# Встановлюємо залежності для Torch
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git wget \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Копіюємо скрипт для збереження моделі
+COPY save_model.py .
+
+# Встановлюємо torch і torchvision (CPU-only)
+RUN pip install --no-cache-dir torch torchvision
+
+# Виконуємо збереження TorchScript моделі
+RUN python save_model.py
+
+
+# ======================
+# Stage 2: Runtime
+# ======================
+FROM python:3.9-slim
+
+WORKDIR /app
+
+# Встановлюємо тільки необхідні бібліотеки для inference
+RUN pip install --no-cache-dir pillow
+
+# Копіюємо модель і код з builder-стейджу
+COPY --from=builder /app/mobilenet_v2.pt .
+COPY inference.py .
+COPY imagenet_classes.json .
+COPY test_images/cat.jpg ./cat.jpg
+
+# Запускаємо inference
+CMD ["python", "inference.py", "cat.jpg"]
